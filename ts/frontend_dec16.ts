@@ -222,7 +222,7 @@ const AGENT_SETTINGS: AgentSettingsFormat = {
     fetchModels: "Yv",
     updateMethod: {
       values: { rb: "Kcr7Ub", ub: false },
-      exports: { wb: "Ez", Ab: "Dz" },
+      exports: { wb: "yz", Ab: "xz" },
       marker: "sy",
     },
   },
