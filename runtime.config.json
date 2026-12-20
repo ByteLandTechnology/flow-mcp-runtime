@@ -2,5 +2,6 @@
   "package": "flow-mcp-runtime",
   "entry": "ts/index.ts",
   "versionFile": "ts/compat_version.ts",
-  "verifiedBuilds": true
+  "verifiedBuilds": true,
+  "publicKeys": []
 }
