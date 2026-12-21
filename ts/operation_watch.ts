@@ -163,6 +163,14 @@ function isFailed(t: { media_status: string | null; media_error: string | null }
   return t.media_status === "failed" || t.media_status === "canceled" || Boolean(t.media_error);
 }
 
+/** Media states that mean the output is ready. */
+const READY_STATUS = /^(?:success|succeeded|complete|completed)$/;
+
+/** Returns true when an output is ready: it has a URL or a success state. */
+function isReady(a: SnapshotAssetItem): boolean {
+  return !isFailed(a) && (Boolean(a.url) || READY_STATUS.test(a.media_status ?? ""));
+}
+
 /** Starts to watch an operation. Call it just before the submit click. */
 export function operationBegin(req: OperationRequest): unknown {
   const kind = KINDS.find((k) => k === req?.kind);
@@ -176,9 +184,11 @@ export function operationBegin(req: OperationRequest): unknown {
     baseline.set(id, { primary_media_id: null, url: null, media_status: null, media_error: null });
   }
   if (kind === "generate" || kind === "edit" || kind === "extend") {
+    // Without a store the IDs from the caller are the baseline.
     const snap = readStoreSnapshot();
-    if (!snap.ok) return { ok: false, error: `store_unreadable ${snap.error}` };
-    for (const asset of snap.assets) baseline.set(asset.id, baselineOf(asset));
+    if (snap.ok) for (const asset of snap.assets) baseline.set(asset.id, baselineOf(asset));
+    // An extend compares each clip with its state before the job, so it needs the store.
+    else if (kind === "extend") return { ok: false, error: `store_unreadable ${snap.error}` };
   }
   listen();
   const handle = `op-${Math.round(now)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -349,7 +359,8 @@ function tileStatus(op: Operation): OperationStatus {
     const pmidChanged = Boolean(
       watched.primary_media_id && watched.primary_media_id !== (watch.primary_media_id ?? null),
     );
-    if (watched.url && (pmidChanged || watched.url !== (watch.url ?? null))) {
+    const urlChanged = Boolean(watched.url && watched.url !== (watch.url ?? null));
+    if (isReady(watched) && (pmidChanged || urlChanged)) {
       return done(op, [watched.id]);
     }
     if (isFailed(watched) && (pmidChanged || watched.media_error)) {
@@ -361,7 +372,7 @@ function tileStatus(op: Operation): OperationStatus {
       );
     }
   }
-  const ready = targets.filter((a) => a.url && !isFailed(a));
+  const ready = targets.filter(isReady);
   const expected = Math.max(1, op.req.expected_count ?? 1);
   if (ready.length >= expected) return done(op, ready.map((a) => a.id));
   if (ready.length > 0) {
@@ -418,7 +429,7 @@ async function extendStatus(op: Operation): Promise<OperationStatus> {
     );
   }
   const fresh = snap.assets.filter((a) => {
-    if (a.kind !== "video" || !a.url) return false;
+    if (a.kind !== "video" || !isReady(a)) return false;
     const prior = op.baseline.get(a.id);
     if (!prior) return true;
     return a.primary_media_id ? prior.primary_media_id !== a.primary_media_id : a.url !== prior.url;
@@ -446,9 +457,19 @@ async function characterStatus(op: Operation): Promise<OperationStatus> {
   return pending(op, op.kind === "character_upload" ? "uploading" : "generating character look");
 }
 
-/** Returns the state of an operation. */
-export async function operationStatus(handle: string): Promise<OperationStatus> {
+/** Values that a caller can add after `operationBegin`. */
+export interface OperationUpdate {
+  /** `characterMediaOp` check request, known only after the submit for some jobs. */
+  check?: CharacterMediaOpRequest;
+}
+
+/** Returns the state of an operation. `update` adds values that the caller knows now. */
+export async function operationStatus(
+  handle: string,
+  update?: OperationUpdate | null,
+): Promise<OperationStatus> {
   const op = operations.get(handle);
+  if (op && update?.check) op.req.check = update.check;
   if (!op) {
     return {
       schema: OPERATION_SCHEMA,
