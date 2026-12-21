@@ -108,8 +108,10 @@ function wrapXhr(): void {
   proto.send = function (this: XMLHttpRequest, ...args: unknown[]) {
     try {
       const req = xhrRequests.get(this);
-      if (req && wanted(req.url, req.method)) {
+      if (req) {
+        // The check runs at the end, so a watch that starts after the send still sees it.
         this.addEventListener("loadend", () => {
+          if (!wanted(req.url, req.method)) return;
           let body: string | null = null;
           try {
             if (this.responseType === "" || this.responseType === "text") {
@@ -139,27 +141,28 @@ function wrapFetch(): void {
       const method = String(
         init?.method ?? (input instanceof Request ? input.method : "GET"),
       ).toUpperCase();
-      if (wanted(url, method)) {
-        result.then(
-          (res) => {
-            res
-              .clone()
-              .text()
-              .then(
-                (text) =>
-                  emit({
-                    url,
-                    method,
-                    status: res.status,
-                    body: text.slice(0, BODY_LIMIT),
-                    at: performance.now(),
-                  }),
-                () => emit({ url, method, status: res.status, body: null, at: performance.now() }),
-              );
-          },
-          () => emit({ url, method, status: 0, body: null, at: performance.now() }),
-        );
-      }
+      result.then(
+        (res) => {
+          if (!wanted(url, method)) return;
+          res
+            .clone()
+            .text()
+            .then(
+              (text) =>
+                emit({
+                  url,
+                  method,
+                  status: res.status,
+                  body: text.slice(0, BODY_LIMIT),
+                  at: performance.now(),
+                }),
+              () => emit({ url, method, status: res.status, body: null, at: performance.now() }),
+            );
+        },
+        () => {
+          if (wanted(url, method)) emit({ url, method, status: 0, body: null, at: performance.now() });
+        },
+      );
     } catch {
       // Keep the request unchanged.
     }
