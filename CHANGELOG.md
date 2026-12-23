@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/ByteLandTechnology/flow-mcp-runtime/compare/v1.3.0...v1.4.0) (2026-12-23)
+
+
+### Features
+
+* **runtime:** support Flow front end build 20261216.12_p1 ([a3e5271](https://github.com/ByteLandTechnology/flow-mcp-runtime/commit/a3e5271843c1cd44e4387c5895bb93ff8c09096e))
+
 ## [1.3.0](https://github.com/ByteLandTechnology/flow-mcp-runtime/compare/v1.2.0...v1.3.0) (2026-12-21)
 
 
